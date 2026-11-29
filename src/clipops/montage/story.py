@@ -67,7 +67,7 @@ def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: i
     chain = f"[0:v]{_geom(c, info)},setsar=1,setpts=(PTS-STARTPTS)/{speed}"
     if smooth and speed < 0.75:
         # motion-compensated interpolation warps fast-moving faces (E-061); blend frames there instead
-        mode = "mci:mc_mode=aobmc:vsbmc=1" if _motion(Path(c["src"]), start, src_need) < 30 else "blend"
+        mode = "mci:mc_mode=aobmc:vsbmc=1" if _motion(Path(c["src"]), start, src_need) < 15 else "blend"
         chain += f",minterpolate=fps={FPS * 2}:mi_mode={mode}"
     chain += f",fps={FPS}"
     if punch:      # zoom punch on the cut: 1.14x easing back to 1.0 in ~0.25 s
