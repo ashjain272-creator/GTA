@@ -29,7 +29,7 @@ from ..storage.artefacts import read_json, source_dir, write_json
 
 # Bump a stage's version whenever its implementation changes output, so cached
 # artefacts are invalidated (resumability must never serve stale results).
-STAGE_VERSIONS = {"probe": 1, "asr": 1, "audio": 1, "scenes": 1, "events": 1, "cands": 9}
+STAGE_VERSIONS = {"probe": 1, "asr": 1, "audio": 1, "scenes": 1, "events": 1, "cands": 10}
 
 
 _CODE_FILES = {"probe": "ingest/probe.py", "asr": "analysis/transcribe.py", "audio": "analysis/audio.py",
@@ -226,7 +226,8 @@ class Pipeline:
                 st["status"] = "cached"
                 return hit
             res = generate(source_id, probe["duration_us"], a["transcript"], [tuple(x) for x in a["audio"]["curve"]],
-                           a["scenes"]["cuts"], a["audio"]["summary"], rec, self.cfg, events=a["events"])
+                           a["scenes"]["cuts"], a["audio"]["summary"], rec, self.cfg, events=a["events"],
+                           video=probe.get("video"))
             st.update(res["counts"])
             return _store(d / "candidates.json", key, res)
 
@@ -295,7 +296,9 @@ class Pipeline:
             return transcript
         a, e = b["start_us"] - 1_000_000, b["end_us"] + 1_000_000
         cache = d / "refined" / f"{cand['candidate_id']}_{model}.json"
-        key = _key("refine", model, transcript.get("_input_key"), a, e, _code_hash_file("analysis/transcribe.py"))
+        game = ((self._src(cand["source_id"])[1].get("game_policies") or [{}])[0]).get("game")
+        prompt = f"{game} gameplay commentary." if game else None
+        key = _key("refine", model, transcript.get("_input_key"), a, e, _code_hash_file("analysis/transcribe.py"), prompt)
         hit = _cached(cache, key)
         with self.report.stage("refine_captions") as st:
             if hit:
@@ -304,7 +307,7 @@ class Pipeline:
             else:
                 from ..analysis.transcribe import cross_verify, transcribe_window
                 base = [w for s in transcript["segments"] for w in s["words"] if a <= w["start_us"] and w["end_us"] <= e]
-                words = cross_verify(base, transcribe_window(src, max(0, a), e, self.cfg, model))
+                words = cross_verify(base, transcribe_window(src, max(0, a), e, self.cfg, model, prompt=prompt))
                 _store(cache, key, {"words": words, "model": model})
             st["agreement"] = round(sum(w["verified"] for w in words) / max(len(words), 1), 3)
         outside = [w for s in transcript["segments"] for w in s["words"] if not (a <= w["start_us"] and w["end_us"] <= e)]

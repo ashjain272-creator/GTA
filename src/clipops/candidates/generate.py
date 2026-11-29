@@ -10,7 +10,7 @@ from __future__ import annotations
 import bisect
 import re
 
-MODEL_VERSION = "heuristic-v5-pause-aligned"
+MODEL_VERSION = "heuristic-v6-source-quality"
 EXCLAIM = re.compile(r"\b(no way|oh my|wow|what|let'?s go|yes|no no|insane|holy)\b|!", re.I)
 
 
@@ -43,8 +43,9 @@ def _clip(x: float) -> float:
 
 def generate(source_id: str, duration_us: int, transcript: dict, curve: list[tuple[float, float]],
              scenes: list[dict], audio_summary: dict, rights: dict, cfg: dict,
-             events: dict | None = None) -> dict:
+             events: dict | None = None, video: dict | None = None) -> dict:
     c = cfg["candidates"]
+    src_gate = _source_quality_gate(video, c)
     lead, tail = int(c["lead_in_s"] * 1e6), int(c["tail_s"] * 1e6)
     min_d, max_d = int(c["min_duration_s"] * 1e6), int(c["max_duration_s"] * 1e6)
     blocks = _blocks(transcript.get("segments", []))
@@ -202,6 +203,7 @@ def generate(source_id: str, duration_us: int, transcript: dict, curve: list[tup
                         else f"longest pause between words {max_gap:.1f}s") + f" (max {c['max_internal_gap_s']}s)"},
             {"name": "payoff_floor", "passed": viability >= c["min_viability"],
              "reason": f"viability {viability:.2f} vs min {c['min_viability']}"},
+            src_gate,
         ]
         cands.append({
             "candidate_id": f"cand_{source_id[4:12]}_{start // 1000:08d}",
@@ -261,6 +263,17 @@ def generate(source_id: str, duration_us: int, transcript: dict, curve: list[tup
     return {"source_id": source_id, "model_version": MODEL_VERSION,
             "counts": {"proposed": len(kept), "rejected": len(cands) - len(kept)},
             "candidates": cands}
+
+
+def _source_quality_gate(video: dict | None, c: dict) -> dict:
+    """A 1080x1920 short cannot be made from a tiny source: a 360x640 phone recording of a TV
+    needs a 3x upscale and looks unwatchable (E-054). Unknown dimensions fail closed."""
+    need = c.get("min_source_short_side", 540)
+    if not video or not video.get("width") or not video.get("height"):
+        return {"name": "source_quality", "passed": False, "reason": "source dimensions unknown: fail closed"}
+    short = min(video["width"], video["height"])
+    return {"name": "source_quality", "passed": short >= need,
+            "reason": f"source {video['width']}x{video['height']}, short side {short}px (min {need}px)"}
 
 
 def _event_windows(events, curve, base, cut_times, words, duration_us, c) -> list[tuple[int, int]]:

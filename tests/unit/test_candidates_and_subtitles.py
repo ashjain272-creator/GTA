@@ -12,6 +12,7 @@ from clipops.qa.wer import wer
 from clipops.render.subtitles import _ts, build_ass
 
 CFG = config.load(Path(__file__).resolve().parents[2])
+HD = {"width": 1920, "height": 1080}
 
 
 def W(text, s, e, conf=0.9):
@@ -38,7 +39,7 @@ def _gen(words, curve=None, ovr_events=CLEAN, **ovr):
     cfg["candidates"].update(ovr)
     curve = curve or [(i / 10, -20.0) for i in range(0, 600)]
     return generate("src_0123456789abcdef", 60_000_000, transcript(words), curve, [],
-                    {"p50_lufs": -25.0}, {"class": "A"}, cfg, events=ovr_events)
+                    {"p50_lufs": -25.0}, {"class": "A"}, cfg, events=ovr_events, video=HD)
 
 
 def test_candidate_boundaries_never_cut_inside_a_word():
@@ -159,7 +160,7 @@ def test_licence_covered_music_passes_gate():
     music = {"unscreened": False, "frames": [{"t_us": int(t * 1e6), "music": 0.9} for t in range(0, 20)]}
     cfg = copy.deepcopy(CFG)
     res = generate("src_0123456789abcdef", 60_000_000, transcript(words), [(i / 10, -20.0) for i in range(600)], [],
-                   {"p50_lufs": -25.0}, {"class": "C", "grant": {"document_ref": "cc-by", "covers_audio": True}}, cfg, events=music)
+                   {"p50_lufs": -25.0}, {"class": "C", "grant": {"document_ref": "cc-by", "covers_audio": True}}, cfg, events=music, video=HD)
     gates = [g for c in res["candidates"] for g in c["gates"] if g["name"] == "music_screen"]
     assert gates and all(g["passed"] and "covered by the source licence" in g["reason"] for g in gates)
 
@@ -183,3 +184,23 @@ def test_cross_verify_drops_refine_hallucinations_in_silence():
     refined = [W("Okay,", 1.0, 1.3), W("go.", 1.4, 1.6), W("I", 9.0, 9.2), W("don't", 9.2, 9.5), W("know.", 9.5, 9.9)]
     out = cross_verify(base, refined)
     assert [w["text"] for w in out] == ["Okay,", "go."] and all(w["verified"] for w in out)
+
+
+@pytest.mark.smoke
+def test_low_resolution_source_is_rejected_and_unknown_fails_closed():
+    from clipops.candidates.generate import _source_quality_gate
+    c = CFG["candidates"]
+    assert not _source_quality_gate({"width": 360, "height": 640}, c)["passed"]      # phone filming a TV (E-054)
+    assert _source_quality_gate({"width": 1280, "height": 720}, c)["passed"]
+    assert not _source_quality_gate(None, c)["passed"]
+
+
+@pytest.mark.smoke
+def test_hook_phrase_starts_at_a_pause_and_is_sentence_cased():
+    from clipops.editing.hooks import make_hook
+    t = [("you", 0.0), ("know", 0.2), ("what", 0.4), ("i'm", 0.6), ("gonna", 0.8), ("destroy", 1.0), ("the", 1.2),
+         ("core", 1.4), ("no", 2.4), ("no", 2.6), ("no", 2.8)]
+    words = [W(x, s, s + 0.18) for x, s in t]
+    h = make_hook("quote", words, payoff_us=1_000_000, game=None)
+    assert h["text"].strip("“”")[0].isupper()
+    assert not h["text"].strip("“”").lower().startswith("know")

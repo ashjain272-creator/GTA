@@ -71,6 +71,11 @@ def best_phrase(words: list[dict], payoff_us: int | None, min_n: int = 3, max_n:
             score -= 1.5 * (t[0] in FUNCTION and t[0] not in ("what", "oh")) + 1.5 * (t[-1] in FUNCTION)
             score -= 1.0 * any(t[j] == t[j + 1] and t[j] not in ("no", "yes", "go") for j in range(n - 1))
             score -= 1.0 * any(x in ("um", "uh", "erm") for x in t)
+            starts_clean = i == 0 or span[0]["start_us"] - words[i - 1]["end_us"] >= 300_000 \
+                or re.search(r"[.!?,]$", words[i - 1]["text"])
+            ends_clean = i + n == len(words) or words[i + n]["start_us"] - span[-1]["end_us"] >= 300_000 \
+                or re.search(r"[.!?,]$", span[-1]["text"])
+            score -= 1.5 * (not starts_clean) + 1.0 * (not ends_clean)   # a hook must not begin or end mid-phrase
             if payoff_us is not None:
                 score += max(0.0, 1.0 - abs(span[0]["start_us"] - payoff_us) / 4e6)
             score += 0.15 * n                               # prefer the fuller line when equal
@@ -126,6 +131,19 @@ def _title_hook(title: str | None, game: str | None) -> dict | None:
 
 def make_hook(device: str, words: list[dict], payoff_us: int | None, game: str | None,
               title: str | None = None) -> dict:
+    h = _make_hook(device, words, payoff_us, game, title)
+    t = h["text"]
+    m = re.search(r"[A-Za-z]", t.split(" · ")[-1]) if t else None
+    if m:                                             # sentence case for the spoken line (ASR gives lower case)
+        head, line = (t.rsplit(" · ", 1) + [""])[:2] if " · " in t else ("", t)
+        k = m.start()
+        line = line[:k] + line[k].upper() + line[k + 1:]
+        h["text"] = f"{head} · {line}" if head else line
+    return h
+
+
+def _make_hook(device: str, words: list[dict], payoff_us: int | None, game: str | None,
+               title: str | None = None) -> dict:
     quote = best_quote(words, payoff_us)
     setup = setup_line(words, payoff_us)
     if device == "quote" and quote:

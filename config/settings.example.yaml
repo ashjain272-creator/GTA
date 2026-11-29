@@ -83,6 +83,7 @@ analysis:
   max_music_fraction: 0.10      # candidate rejected above this share of music windows (R26; fail closed)
 
 candidates:
+  min_source_short_side: 540   # below this a 1080x1920 short needs >2x upscale: rejected (E-054)
   min_duration_s: 8.0           # HYPOTHESIS (spec 7.7 duration guidance to be researched)
   max_duration_s: 45.0          # keep <= 60: Shorts over 1 min with any active claim are blocked globally (E-031)
   lead_in_s: 0.6                # silence kept before first word

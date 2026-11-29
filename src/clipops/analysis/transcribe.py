@@ -52,8 +52,11 @@ def transcribe(path: Path, cfg: dict) -> dict:
 _MODELS: dict = {}
 
 
-def transcribe_window(path: Path, start_us: int, end_us: int, cfg: dict, model_name: str) -> list[dict]:
-    """Re-transcribe one window with a (larger) model; word times are absolute (source) µs."""
+def transcribe_window(path: Path, start_us: int, end_us: int, cfg: dict, model_name: str,
+                      prompt: str | None = None) -> list[dict]:
+    """Re-transcribe one window with a (larger) model; word times are absolute (source) µs.
+    `prompt` primes vocabulary (game and place names): base.en heard "Grand Theft Auto" as
+    "Grand 5th Auto" (E-054)."""
     from faster_whisper import WhisperModel
     acfg = cfg["asr"]
     audio = decode_audio_f32(path, start_s=start_us / 1e6, dur_s=(end_us - start_us) / 1e6, sr=SR)
@@ -61,7 +64,7 @@ def transcribe_window(path: Path, start_us: int, end_us: int, cfg: dict, model_n
     if key not in _MODELS:
         _MODELS[key] = WhisperModel(model_name, device=acfg["device"], compute_type=acfg["compute_type"])
     segs, _ = _MODELS[key].transcribe(audio, word_timestamps=True, vad_filter=acfg["vad_filter"],
-                                      language=acfg.get("language"))
+                                      language=acfg.get("language"), initial_prompt=prompt or None)
     out = []
     for s in segs:
         for w in s.words or []:

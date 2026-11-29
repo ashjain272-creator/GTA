@@ -39,3 +39,12 @@ veloren:
   monetisation_permitted: true
   risk: low
   camera: third_person
+cdpr:
+  publisher: CD PROJEKT RED
+  titles: ["Cyberpunk 2077", "The Witcher 3: Wild Hunt"]
+  policy_url: https://www.cdprojektred.com/en/fan-content
+  policy_checked: "not yet read (ASSUMPTION: fan-content guidelines allow non-commercial videos)"
+  commercial_use: unverified
+  monetisation_permitted: false        # until the fan-content terms are read at source
+  risk: medium
+  camera: first_person
