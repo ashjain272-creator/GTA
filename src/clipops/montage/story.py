@@ -52,12 +52,22 @@ def _shake(n_start: int, amp: float = 26.0) -> str:
             f"y='(ih-oh)/2+{amp * 0.7}*cos(70*{t})*exp(-9*{t})*gte(n,{n_start})'")
 
 
+def _motion(src: Path, start: float, dur: float) -> float:
+    """Mean frame difference (0-255) of the source segment at 10 fps, 160 px wide."""
+    raw = run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start):.3f}", "-t", f"{dur:.3f}", "-i", str(src),
+               "-vf", "fps=10,scale=160:90,format=gray", "-f", "rawvideo", "-"]).stdout
+    fr = np.frombuffer(raw, np.uint8).reshape(-1, 90, 160).astype(np.float32)
+    return float(np.abs(np.diff(fr, axis=0)).mean()) if len(fr) > 1 else 0.0
+
+
 def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: int | None, smooth: bool) -> None:
     info = probe(Path(c["src"]))
     src_need = n / FPS * speed + 0.3
     chain = f"[0:v]{_geom(c, info)},setsar=1,setpts=(PTS-STARTPTS)/{speed}"
     if smooth and speed < 0.75:
-        chain += f",minterpolate=fps={FPS * 2}:mi_mode=mci:mc_mode=aobmc:vsbmc=1"
+        # motion-compensated interpolation warps fast-moving faces (E-061); blend frames there instead
+        mode = "mci:mc_mode=aobmc:vsbmc=1" if _motion(Path(c["src"]), start, src_need) < 30 else "blend"
+        chain += f",minterpolate=fps={FPS * 2}:mi_mode={mode}"
     chain += f",fps={FPS}"
     if shake_at is not None:
         chain += "," + _shake(shake_at)
@@ -72,7 +82,7 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, "
             "Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
             "MarginL, MarginR, MarginV, Encoding\n"
-            f"Style: T,{font},58,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,4,0,1,2,2,5,80,80,0,1\n\n"
+            f"Style: T,{font},68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,3,0,1,3,2,5,80,80,0,1\n\n"
             "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 
     def ts(x: float) -> str:
@@ -80,10 +90,9 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
         return f"{h}:{m:02d}:{s:05.2f}"
     ev = []
     for t in texts:
-        words = []
-        for w in t["text"].split():
-            words.append("{\\c&H2A2AE8&}" + w.strip("*") + "{\\c&HFFFFFF&}" if w.startswith("*") else w)
-        body = "{\\fad(120,120)\\pos(540,%d)}" % int(H * t.get("y", 0.5)) + " ".join(words)
+        import re as _re
+        marked = _re.sub(r"\*([^*]+)\*", lambda mm: "{\\c&H2A2AE8&}" + mm.group(1) + "{\\c&HFFFFFF&}", t["text"])
+        body = "{\\fad(120,120)\\pos(540,%d)}" % int(H * t.get("y", 0.5)) + marked
         ev.append(f"Dialogue: 0,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{body}")
     return head + "\n".join(ev) + "\n"
 
