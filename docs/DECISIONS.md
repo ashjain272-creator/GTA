@@ -268,3 +268,17 @@ Role tags: [ARCH] systems architect, [MEDIA] media engineer, [SEC] security,
   unmeasured and stated as such (spec 18.2 S2, principle 8).
 - **Rejected:** copying "viral hashtag" lists (misleading metadata; YouTube spam policy),
   clickbait phrasing (integrity; also removed by banned_phrases).
+
+## ADR-0021 Beat-synced montage edits (sports, skills, highlight edits)  [EDIT, MEDIA]
+- **Date:** 2026-11-29 · **Status:** Accepted (v1)
+- **Context:** the operator wants edits beyond captioned clips: e.g. a football player edit cut to music.
+- **Choice:** `src/clipops/montage/`: numpy beat tracking (spectral-flux onsets, autocorrelation tempo,
+  DP beat tracker, downbeat phase, drop detection); shot scoring by motion energy and action peak,
+  with optional tags (hero, finale, teaser, calm); an edit grammar: cold-open slow-motion teaser under
+  the title, build (a cut per bar), drop (cuts on 2/1-beat pattern, zoom punch on each cut, velocity
+  ramps real-time into the action then 0.4x), slow-motion finale and fade on the last downbeat.
+  Picture length comes from absolute beat times (no drift). Loudness loop to -14 LUFS, <= -1.5 dBTP.
+  `scripts/make_montage.py` runs it on any folder of clips plus a track.
+- **Limits (stated):** hero-shot quality needs tags or better action detection (ball/player detection
+  is not implemented); no white flashes (photosensitivity); music and footage must be licensed for
+  the intended use; commercial match footage and label music are not available to this system.
