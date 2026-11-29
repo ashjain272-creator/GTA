@@ -312,9 +312,21 @@ def make_plan(candidate: dict, transcript: dict, cfg: dict, *, style_sel: dict, 
     band_top = 1 - (cap_style["margin_v"] + cap_style["size"] * 2.4) / H      # two lines of text
     band_bot = 1 - cap_style["margin_v"] / H
     placement = "bottom"
-    if framing["layout"] == "tracked_crop" and band_top - cp["subject_clearance"] <= sy <= band_bot + cp["subject_clearance"]:
+    alt_top = cp["alt_margin_top_px"] / H
+    alt_bot = alt_top + cap_style["size"] * 2.4 / H
+    ui = framing.get("ui_text_bins") or []
+
+    def ui_in(a: float, b: float) -> float:          # share of frames with game text in this band
+        sel = ui[int(a * len(ui)):int(b * len(ui)) + 1] if ui else []
+        return max(sel, default=0.0)
+
+    subject_low = framing["layout"] == "tracked_crop" and band_top - cp["subject_clearance"] <= sy <= band_bot + cp["subject_clearance"]
+    ui_bottom, ui_upper = ui_in(band_top, band_bot), ui_in(alt_top, alt_bot)
+    if framing["layout"] == "tracked_crop" and (subject_low or ui_bottom > max(0.2, ui_upper)):
         cap_style["alignment"], cap_style["margin_v"] = 8, cp["alt_margin_top_px"]
-        placement = f"upper band: subject sits at {sy:.0%} of the frame height, inside the default caption band"
+        placement = ("upper band: " + (f"game text in the default band in {ui_bottom:.0%} of frames"
+                                        if ui_bottom > max(0.2, ui_upper) else
+                                        f"subject sits at {sy:.0%} of the frame height, inside the default caption band"))
     words_out = [w for c in cues for w in c["words"]]
     zooms = zoom_events(st, candidate, words, fmap, main_dur, cfg)
     sfx, sfx_notes = sfx_events(st, candidate, words_out, zooms, segs, fmap, main_dur, cfg)

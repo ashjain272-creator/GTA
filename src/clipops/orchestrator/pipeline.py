@@ -29,7 +29,7 @@ from ..storage.artefacts import read_json, source_dir, write_json
 
 # Bump a stage's version whenever its implementation changes output, so cached
 # artefacts are invalidated (resumability must never serve stale results).
-STAGE_VERSIONS = {"probe": 1, "asr": 1, "audio": 1, "scenes": 1, "events": 1, "cands": 10}
+STAGE_VERSIONS = {"probe": 1, "asr": 1, "audio": 1, "scenes": 1, "events": 1, "cands": 12}
 
 
 _CODE_FILES = {"probe": "ingest/probe.py", "asr": "analysis/transcribe.py", "audio": "analysis/audio.py",
@@ -268,6 +268,15 @@ class Pipeline:
             fr = framing_mod.track(src, b["start_us"] / 1e6, (b["end_us"] - b["start_us"]) / 1e6,
                                    v["width"], v["height"], self.cfg, camera=camera,
                                    cut_times_s=[c["time_us"] / 1e6 for c in self.analyse(source_id)["scenes"]["cuts"]])
+            if fr["layout"] == "tracked_crop" and fr.get("keyframes"):
+                from ..qa.window_checks import ui_text_bins
+                cxs = sorted(k["cx"] for k in fr["keyframes"])
+                crop_w = int(v["height"] * 9 / 16) // 2 * 2
+                crop_x = max(0, min(v["width"] - crop_w, int(cxs[len(cxs) // 2] * v["width"] - crop_w / 2)))
+                fr["ui_text_bins"] = ui_text_bins(src, b["start_us"] / 1e6, (b["end_us"] - b["start_us"]) / 1e6,
+                                                  crop_x, crop_w, v["height"])
+                if fr["ui_text_bins"] is None:
+                    self.report.warn("plan", "ui_text_unchecked", "tesseract not installed: captions may cover game text")
             # keyframes are relative to the window start, which is also the render input start
             game = (rec.get("game_policies") or [{}])[0].get("game")
             attribution = (rec.get("grant") or {}).get("attribution") or ""

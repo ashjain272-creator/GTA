@@ -204,3 +204,21 @@ def test_hook_phrase_starts_at_a_pause_and_is_sentence_cased():
     h = make_hook("quote", words, payoff_us=1_000_000, game=None)
     assert h["text"].strip("“”")[0].isupper()
     assert not h["text"].strip("“”").lower().startswith("know")
+
+
+@pytest.mark.smoke
+def test_non_stop_talker_is_split_into_short_sized_blocks():
+    from clipops.candidates.generate import _blocks
+    words = []
+    for i in range(400):                                   # 160 s of continuous speech, a sentence every 10 words
+        t = i * 0.4
+        words.append(W("word." if i % 10 == 9 else "word", t, t + 0.35))
+    blocks = _blocks([{"words": words}])
+    assert len(blocks) > 5 and all(b["end_us"] - b["start_us"] <= 25_000_000 for b in blocks)
+
+
+@pytest.mark.smoke
+def test_ordinary_talk_is_not_counted_as_a_reaction():
+    from clipops.candidates.generate import EXCLAIM
+    assert not EXCLAIM.findall("let's go upstairs for a bit and let's see what's up here")
+    assert EXCLAIM.findall("oh my god") and EXCLAIM.findall("let's go!") and EXCLAIM.findall("what the hell")

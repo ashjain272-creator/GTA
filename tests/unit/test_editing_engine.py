@@ -202,3 +202,16 @@ def test_speechless_clip_gets_the_source_title_not_invented_text():
     assert h["text"] == "Xonotic Duel Draena vs MxCraven on Downer" and "rights record" in h["source"]
     assert make_hook("none", [], None, "Xonotic", title="X")["text"] == ""
     assert make_hook("quote", [], None, None, title=None)["device"] == "none"
+
+
+@pytest.mark.smoke
+def test_captions_move_away_from_game_text_in_the_default_band():
+    bins = [0.0] * 20
+    for b in range(14, 18):                  # game subtitles / dialogue choices at 70-90 % of the height
+        bins[b] = 0.8
+    p = _plan("funny_chaotic", {"layout": "tracked_crop", "subject_y": 0.3, "keyframes": [], "reason": "t",
+                                "ui_text_bins": bins})
+    assert p["subtitles"]["style"]["alignment"] == 8 and "game text" in p["subtitles"]["placement"]
+    clear = _plan("funny_chaotic", {"layout": "tracked_crop", "subject_y": 0.3, "keyframes": [], "reason": "t",
+                                    "ui_text_bins": [0.0] * 20})
+    assert clear["subtitles"]["placement"] == "bottom"

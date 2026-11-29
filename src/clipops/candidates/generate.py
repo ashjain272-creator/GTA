@@ -10,8 +10,10 @@ from __future__ import annotations
 import bisect
 import re
 
-MODEL_VERSION = "heuristic-v6-source-quality"
-EXCLAIM = re.compile(r"\b(no way|oh my|wow|what|let'?s go|yes|no no|insane|holy)\b|!", re.I)
+MODEL_VERSION = "heuristic-v8-strict-reaction"
+# Reactions, not ordinary talk: "what's up here" and "let's go upstairs" are not reactions (E-057).
+EXCLAIM = re.compile(r"\b(no way|oh my( god| gosh)?|oh no|oh god|wow|what the|holy|no no|insane)\b"
+                     r"|\b(let'?s go+|yes+|what|no)\s*[!?]|!", re.I)
 
 
 def _blocks(segments: list[dict], max_gap_us: int = 1_500_000) -> list[dict]:
@@ -27,9 +29,31 @@ def _blocks(segments: list[dict], max_gap_us: int = 1_500_000) -> list[dict]:
             blocks[-1]["words"].append(w)
         else:
             blocks.append({"start_us": w["start_us"], "end_us": w["end_us"], "words": [w]})
+    blocks = [sub for b in blocks for sub in _split_long(b)]
     for b in blocks:
         b["text"] = " ".join(w["text"] for w in b["words"])
     return blocks
+
+
+def _split_long(b: dict, soft_us: int = 8_000_000, hard_us: int = 20_000_000) -> list[dict]:
+    """A non-stop talker forms one block longer than any short (SuperTuxKart commentary: one
+    14-minute block, so a single candidate, E-057). Split such blocks at sentence ends after
+    `soft_us`, at short pauses after `hard_us`, and unconditionally at 1.25 x `hard_us`."""
+    if b["end_us"] - b["start_us"] <= hard_us:
+        return [b]
+    out, cur = [], []
+    for k, w in enumerate(b["words"]):
+        cur.append(w)
+        dur = w["end_us"] - cur[0]["start_us"]
+        nxt = b["words"][k + 1] if k + 1 < len(b["words"]) else None
+        gap = (nxt["start_us"] - w["end_us"]) if nxt else 0
+        sentence_end = w["text"].rstrip()[-1:] in ".!?"
+        if nxt and ((dur >= soft_us and sentence_end) or (dur >= hard_us and gap >= 300_000) or dur >= hard_us * 1.25):
+            out.append({"start_us": cur[0]["start_us"], "end_us": w["end_us"], "words": cur})
+            cur = []
+    if cur:
+        out.append({"start_us": cur[0]["start_us"], "end_us": cur[-1]["end_us"], "words": cur})
+    return out
 
 
 def _window_pairs(curve: list[tuple[float, float]], times: list[float], a: float, b: float) -> list[tuple[float, float]]:
