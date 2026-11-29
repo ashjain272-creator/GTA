@@ -48,3 +48,12 @@ cdpr:
   monetisation_permitted: false        # until the fan-content terms are read at source
   risk: medium
   camera: first_person
+supertuxkart:
+  publisher: SuperTuxKart team, free software (GPLv3; assets under their own free licences)
+  titles: ["SuperTuxKart"]
+  policy_url: https://supertuxkart.net/
+  policy_checked: "2026-11-29"
+  commercial_use: free_software
+  monetisation_permitted: true
+  risk: low
+  camera: third_person

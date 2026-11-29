@@ -23,6 +23,7 @@ games:
   "Veloren": ["#Veloren", "#indiegames"]
   "Xonotic": ["#Xonotic", "#FPS"]
   "Luanti": ["#Luanti", "#Minetest"]
+  "SuperTuxKart": ["#SuperTuxKart", "#racinggames", "#opensource"]
 
 generic: ["#gaming"]
 
