@@ -18,6 +18,9 @@ CORPUS = [
     ("https://archive.org/download/storagespaceandsmeltingtreesayumsepisode51080p/Storage%20Space%20and%20Smelting%20Trees%20-%20Ayums%20-%20Episode%205-1080p.mp4", "C", "ayums_ep5.json", "Luanti"),
     ("https://archive.org/download/xonotic-draena-vs-craven-downer/Xonotic%20-%20Duel%20-%20Draena%20vs%20MxCraven%20on%20Downer-v1199654406.mp4", "C", "xonotic_duel.json", "Xonotic"),
     ("https://archive.org/download/discoveries-veloren/Discoveries_%20Veloren%21.mp4", "C", "veloren_discoveries.json", "Veloren"),
+    ("https://archive.org/download/1633922101916/1633922101916.mp4", "C", "gtav_alex_wright.json", "Grand Theft Auto V"),
+    ("https://archive.org/download/2020-12-29-cyberpunk-2077-pc-side-missions-part-17/2020-12-29%20-%20Cyberpunk%202077%20-%20Part%2017/2020-12-29%2009-23-54.mp4",
+     "C", "cyberpunk_xusder_p17.json", None),
 ]
 
 
