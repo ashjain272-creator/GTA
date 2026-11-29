@@ -92,7 +92,8 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
     for t in texts:
         import re as _re
         marked = _re.sub(r"\*([^*]+)\*", lambda mm: "{\\c&H2A2AE8&}" + mm.group(1) + "{\\c&HFFFFFF&}", t["text"])
-        body = "{\\fad(120,120)\\pos(540,%d)}" % int(H * t.get("y", 0.5)) + marked
+        size = "\\fs%d" % t["size"] if t.get("size") else ""
+        body = "{\\fad(120,120)\\pos(540,%d)%s}" % (int(H * t.get("y", 0.5)), size) + marked
         ev.append(f"Dialogue: 0,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{body}")
     return head + "\n".join(ev) + "\n"
 
