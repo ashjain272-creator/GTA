@@ -95,7 +95,11 @@ def analyse(path: Path) -> dict:
     rise = np.array([beat_db[i:i + 8].mean() - beat_db[i - 8:i].mean() for i in range(8, len(beat_db) - 8)] or [0])
     drop_i = int(np.argmax(rise)) + 8 if len(beat_db) > 16 else 0
     drop_i -= (drop_i - phase) % 4                               # drops land on a downbeat
+    # hit strength per beat: the onset peak within +/- 2 frames, scaled to 0-1 (808s, kicks, cowbells)
+    strength = np.array([onset[max(0, b - 2):b + 3].max() for b in beats]) if len(beats) else np.zeros(0)
+    strength = strength / (strength.max() + 1e-9)
     return {"tempo_bpm": round(tempo, 1), "beats_s": [round(float(b), 4) for b in beat_s],
+            "beat_strength": [round(float(x), 3) for x in strength],
             "downbeat_phase": phase, "beat_db": [round(float(x), 2) for x in beat_db],
             "drop_beat": int(max(0, drop_i)), "drop_s": round(float(beat_s[max(0, drop_i)]), 3) if len(beat_s) else 0.0,
             "duration_s": round(len(y) / SR, 3),

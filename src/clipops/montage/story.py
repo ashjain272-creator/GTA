@@ -60,7 +60,8 @@ def _motion(src: Path, start: float, dur: float) -> float:
     return float(np.abs(np.diff(fr, axis=0)).mean()) if len(fr) > 1 else 0.0
 
 
-def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: int | None, smooth: bool) -> None:
+def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: int | None, smooth: bool,
+             punch: bool = False, flash: bool = False) -> None:
     info = probe(Path(c["src"]))
     src_need = n / FPS * speed + 0.3
     chain = f"[0:v]{_geom(c, info)},setsar=1,setpts=(PTS-STARTPTS)/{speed}"
@@ -69,6 +70,10 @@ def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: i
         mode = "mci:mc_mode=aobmc:vsbmc=1" if _motion(Path(c["src"]), start, src_need) < 30 else "blend"
         chain += f",minterpolate=fps={FPS * 2}:mi_mode={mode}"
     chain += f",fps={FPS}"
+    if punch:      # zoom punch on the cut: 1.14x easing back to 1.0 in ~0.25 s
+        chain += (f",zoompan=z='1+0.14*exp(-0.4*on)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}")
+    if flash:      # exposure pop on a strong hit (<= 1 per second overall; WCAG 2.3.1 allows 3)
+        chain += ",eq=brightness='0.32*exp(-28*t)':eval=frame"
     if shake_at is not None:
         chain += "," + _shake(shake_at)
     chain += f",trim=end_frame={n},setpts=N/({FPS}*TB)[v]"
@@ -106,10 +111,19 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
     # the cue marked "drop": True starts on the music's drop; everything is laid out from there
     di = next((i for i, c in enumerate(cues) if c.get("drop")), 0)
     beats_before = sum(c["beats"] for c in cues[:di])
-    b0 = m["drop_beat"] - beats_before
+    st_all = m.get("beat_strength") or [0.0] * len(beats)
+    # the drop lands on the hardest hit: the loudness rise or a bar either side of it (phonk often
+    # has a gap, then the hit), chosen by measured hit strength
+    opts = [d for d in (m["drop_beat"] - 4, m["drop_beat"], m["drop_beat"] + 4) if 0 <= d < len(beats)]
+    drop_b = max(opts, key=lambda d: st_all[d])
+    b0 = drop_b - beats_before
     if b0 < 0 or b0 + total_beats >= len(beats):
         raise ValueError("cue list does not fit the track around its drop")
     t0 = beats[b0]
+    strength = np.array(m.get("beat_strength") or [0.0] * len(beats))
+    window = strength[b0:b0 + total_beats]
+    hit_thr = float(np.percentile(window, 80)) if len(window) else 1.0
+    last_flash = [-9.0]
     texts = []
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
@@ -120,19 +134,28 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
             n = f1 - f0
             for t in (texts_by_cue or {}).get(str(k), []):
                 texts.append(dict(t, start=a, end=beats[bi + t.get("beats", c["beats"])] - t0))
+            hit = strength[bi + 1] if c.get("mode") == "strike" and bi + 1 < len(strength) else strength[bi]
+            strong = hit >= hit_thr
+            flash = c.get("flash", strong and k >= di) and (a - last_flash[0]) > 1.2
+            if flash:
+                last_flash[0] = a
             if c.get("mode") == "strike":
-                # run-up in real time for the first beat, the contact on the second beat, then slow motion
+                # run-up in real time for one beat, the contact exactly on the next beat (a measured hit),
+                # then a velocity ramp: 0.6x easing into 0.3x
                 beat = (b - a) / c["beats"]
                 pre = min(beat, c["t_impact"] - 0.05)
                 n1 = round(pre * FPS)
-                p1 = Path(td) / f"s{k:03d}a.mp4"
-                _segment(c, c["t_impact"] - pre, n1, 1.0, p1, None, False)
-                p2 = Path(td) / f"s{k:03d}b.mp4"
-                _segment(c, c["t_impact"], n - n1, c.get("slow", 0.35), p2, 0 if c.get("shake", True) else None, True)
-                segs += [p1, p2]
+                rest = n - n1
+                n2 = max(1, round(rest * 0.3))
+                p1, p2, p3 = (Path(td) / f"s{k:03d}{x}.mp4" for x in "abc")
+                _segment(c, c["t_impact"] - pre, n1, 1.0, p1, None, False, punch=k >= di)
+                _segment(c, c["t_impact"], n2, 0.6, p2, 0 if c.get("shake", True) else None, True, flash=flash)
+                _segment(c, c["t_impact"] + n2 / FPS * 0.6, rest - n2, c.get("slow", 0.3), p3, None, True)
+                segs += [p1, p2, p3]
             else:
                 p = Path(td) / f"s{k:03d}.mp4"
-                _segment(c, c["t_in"], n, c.get("speed", 1.0), p, 0 if c.get("shake") else None, True)
+                _segment(c, c["t_in"], n, c.get("speed", 1.0), p, 0 if c.get("shake") else None, True,
+                         punch=c.get("punch", k >= di and c["beats"] <= 2), flash=flash and c.get("flash", False))
                 segs.append(p)
             bi += c["beats"]
         lst = Path(td) / "l.txt"
@@ -153,4 +176,4 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
             code="story_mux_failed")
     _fix_loudness(out)
     return {"path": str(out), "duration_s": round(float(dur), 2), "tempo": m["tempo_bpm"], "cues": len(cues),
-            "drop_at_s": round(float(beats[m["drop_beat"]] - t0), 2)}
+            "drop_at_s": round(float(beats[drop_b] - t0), 2), "hit_threshold": round(hit_thr, 3)}
