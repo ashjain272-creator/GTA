@@ -114,7 +114,7 @@ def render(plan: dict, src: Path, out_dir: Path, cfg: dict, src_w: int, src_h: i
     fm = plan.get("flash_mitigation")
     if fm:
         vchain += f"photosensitivity=f={fm['frames']}:t={fm['threshold']},"   # WCAG 2.3.1 remedy (spec 4.9)
-    vchain += f"eq=contrast={g.get('contrast', 1.0)}:saturation={g.get('saturation', 1.0)},"
+    vchain += f"eq=contrast={g.get('contrast', 1.0)}:saturation={g.get('saturation', 1.0)}:gamma={g.get('gamma', 1.0)},"
     vchain += f"subtitles=filename='{_filter_path(ass_path)}':fontsdir='{_filter_path(repo / 'assets' / 'fonts')}',"
     if freeze > 0:
         vchain += f"tpad=stop_mode=clone:stop_duration={freeze:.3f},"

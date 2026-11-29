@@ -98,6 +98,8 @@ candidates:
   event_post_s: 5.0             # aftermath/reaction kept after the last event
 
 framing:                        # smart vertical framing (editing/framing.py); all HYPOTHESIS until real footage
+  min_moving_share: 0.15        # below this the window is a menu/map/idle view: not planned (E-055)
+  low_moving_share_review: 0.35 # below this a review flag is raised
   noise_floor: 6.0              # per-pixel abs diff below this is ignored (0-255 scale)
   min_motion: 2.0               # per-column mean motion for a frame to count as active
   min_active_share: 0.25        # below this share of active frames → blur_fill
@@ -124,6 +126,7 @@ edit:
   max_silent_buildup_s: 5.0     # with no setup speech, keep at most this much lead-up before the payoff
 
 render:
+  exposure: {dark_luma: 50, target_luma: 70, max_gamma: 1.6}   # lift dark game scenes (E-055)
   width: 1080
   height: 1920
   fps: 30

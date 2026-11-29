@@ -268,6 +268,10 @@ class Pipeline:
             fr = framing_mod.track(src, b["start_us"] / 1e6, (b["end_us"] - b["start_us"]) / 1e6,
                                    v["width"], v["height"], self.cfg, camera=camera,
                                    cut_times_s=[c["time_us"] / 1e6 for c in self.analyse(source_id)["scenes"]["cuts"]])
+            ms = fr.get("moving_share")
+            if ms is not None and ms < self.cfg["framing"].get("min_moving_share", 0.15):
+                raise StageFailed("static_screen", "data",
+                                  f"only {ms:.0%} of frames show real movement: a menu, map or idle view, not a short")
             # keyframes are relative to the window start, which is also the render input start
             game = (rec.get("game_policies") or [{}])[0].get("game")
             attribution = (rec.get("grant") or {}).get("attribution") or ""
@@ -275,6 +279,15 @@ class Pipeline:
             p = make_plan(cand, transcript, self.cfg, style_sel=sel, framing=fr, game=game, title=title,
                           music_covered=bool((rec.get("grant") or {}).get("covers_audio")),
                           flash_mitigation=flash["mitigation"], black_trim=black)
+            from ..qa.window_checks import mean_luma
+            luma = mean_luma(src, bb["start_us"] / 1e6, (bb["end_us"] - bb["start_us"]) / 1e6)
+            ex = self.cfg["render"].get("exposure", {})
+            if luma is not None and luma < ex.get("dark_luma", 50):
+                # dark game scenes are unreadable on a phone: lift mid-tones (gamma), never clip highlights
+                gamma = round(min(ex.get("max_gamma", 1.6), (ex.get("target_luma", 70) / luma) ** 0.6), 2)
+                p["grade"] = dict(p.get("grade") or {}, gamma=gamma)
+                p["exposure"] = {"mean_luma": luma, "gamma": gamma, "reason": f"window mean luma {luma} < {ex.get('dark_luma', 50)}"}
+                self.report.warn("plan", "exposure_lift", f"dark window (mean luma {luma}): gamma {gamma} applied")
             if flash["risk"]:
                 self.report.warn("plan", "flash_mitigation", f"source window flashes {flash['max_flashes_per_s']}/s: "
                                  f"photosensitivity filter applied {flash['mitigation']}")

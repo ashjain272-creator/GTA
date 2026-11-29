@@ -75,3 +75,12 @@ def test_oversized_caption_is_flagged(tmp_path):
     ass.write_text(build_ass(cues, 1080, 1920, s))
     bounds = caption_bounds(ass, cues, 1080, 1920)
     assert safe_area_violations(bounds, 1080, 1920, CFG["qa"]["safe_area"])
+
+
+def test_mean_luma_measures_a_dark_clip(tmp_path):
+    from clipops.media import run
+    from clipops.qa.window_checks import mean_luma
+    f = tmp_path / "dark.mp4"
+    run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x202020:s=320x180:d=2", "-pix_fmt", "yuv420p", str(f)])
+    v = mean_luma(f, 0, 2)
+    assert v is not None and 25 < v < 45

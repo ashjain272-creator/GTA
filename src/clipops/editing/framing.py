@@ -95,6 +95,8 @@ def track(src: Path, start_s: float, dur_s: float, src_w: int, src_h: int, cfg: 
             cut[k] = True
     diffs[diffs < f["noise_floor"]] = 0.0
     diffs[cut] = 0.0
+    # visual activity: share of frames where > 5 % of pixels change (menus/maps/idle views score ~0.1, E-055)
+    moving_share = float(((np.abs(np.diff(frames, axis=0)) > 12).mean(axis=(1, 2)) > 0.05).mean())
     m_best, m_frac, m_total = _window_best(diffs.sum(axis=1), win)
     active = (m_total > f["min_motion"] * AW) & ~cut
     # static saliency: contrast against the frame's median, for parked or slow subjects
@@ -153,7 +155,8 @@ def track(src: Path, start_s: float, dur_s: float, src_w: int, src_h: int, cfg: 
     return {"layout": layout, "reason": reason, "concentration": round(conc, 3), "contrast_fit": round(con_ok, 3),
             "active_share": round(active_share, 3), "window_fraction": round(wf, 4), "scene_cuts_reframed": reacq,
             "subject_y": round(float(np.median(ys)), 3), "subject_y_track": [round(y, 3) for y in ys[::5]],
-            "camera": camera or "unknown", "game_viewport": [vp_lo, vp_hi], "keyframes": keyframes}
+            "camera": camera or "unknown", "game_viewport": [vp_lo, vp_hi], "moving_share": round(moving_share, 3),
+            "keyframes": keyframes}
 
 
 def sendcmd_crop_x(keyframes: list[dict], src_w: int, crop_w: int, target: str = "crop@trk") -> str:

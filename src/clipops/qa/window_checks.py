@@ -46,3 +46,13 @@ def black_edges(src: Path, start_us: int, end_us: int, min_s: float = 0.15) -> d
         if be >= dur - 0.1:
             out["end_us"] = start_us + int(bs * 1e6)
     return out
+
+
+def mean_luma(src: Path, start_s: float, dur_s: float) -> float | None:
+    """Mean luma (8-bit, limited range 16-235) of the window, sampled at 2 fps on a small copy."""
+    out = run(["ffmpeg", "-v", "error", "-ss", f"{start_s:.3f}", "-t", f"{dur_s:.3f}", "-i", str(src), "-an",
+               "-vf", "fps=2,scale=192:108,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-",
+               "-f", "null", "-"], code="luma_probe_failed").stdout
+    out = out.decode() if isinstance(out, bytes) else out
+    vals = [float(m) for m in re.findall(r"YAVG=([\d.]+)", out)]
+    return round(sum(vals) / len(vals), 1) if vals else None

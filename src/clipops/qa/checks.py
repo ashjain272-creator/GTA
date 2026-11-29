@@ -70,6 +70,11 @@ def run_qa(render_info: dict, plan: dict, cfg: dict, contact_dir: Path) -> dict:
         sil.append(dur - float(starts[-1]))
     longest_sil = max(sil, default=0.0)
     checks.append(_check("black_frames", black_total <= q["max_black_s"], round(black_total, 3), f"<= {q['max_black_s']} s"))
+    ms = (plan.get("framing") or {}).get("moving_share")
+    if ms is not None:
+        lim = cfg["framing"].get("low_moving_share_review", 0.35)
+        checks.append(_check("visual_activity", ms >= lim, ms, f">= {lim} of frames with movement",
+                             "mostly static picture (menu, map, idle view): is it worth watching?", severity="review"))
     checks.append(_check("longest_silence", longest_sil <= q["max_silence_s"], round(longest_sil, 3),
                          f"<= {q['max_silence_s']} s"))
 
