@@ -10,7 +10,7 @@ from __future__ import annotations
 import bisect
 import re
 
-MODEL_VERSION = "heuristic-v8-strict-reaction"
+MODEL_VERSION = "heuristic-v9-no-boilerplate"
 # Reactions, not ordinary talk: "what's up here" and "let's go upstairs" are not reactions (E-057).
 EXCLAIM = re.compile(r"\b(no way|oh my( god| gosh)?|oh no|oh god|wow|what the|holy|no no|insane)\b"
                      r"|\b(let'?s go+|yes+|what|no)\s*[!?]|!", re.I)
@@ -228,6 +228,7 @@ def generate(source_id: str, duration_us: int, transcript: dict, curve: list[tup
             {"name": "payoff_floor", "passed": viability >= c["min_viability"],
              "reason": f"viability {viability:.2f} vs min {c['min_viability']}"},
             src_gate,
+            _boilerplate_gate(words),
         ]
         cands.append({
             "candidate_id": f"cand_{source_id[4:12]}_{start // 1000:08d}",
@@ -287,6 +288,18 @@ def generate(source_id: str, duration_us: int, transcript: dict, curve: list[tup
     return {"source_id": source_id, "model_version": MODEL_VERSION,
             "counts": {"proposed": len(kept), "rejected": len(cands) - len(kept)},
             "candidates": cands}
+
+
+BOILERPLATE = re.compile(r"\b(hi folks|hey guys|hello everyone|welcome (back|to)|today'?s video|in this video|"
+                         r"(like and )?subscribe|thanks? (you )?(very much )?for watching|see you (next time|in the next)|"
+                         r"patreon|link in the description)\b", re.I)
+
+
+def _boilerplate_gate(words: list[dict]) -> dict:
+    """Channel intros and outros are not moments ("Hi folks, so for today's video...", E-058)."""
+    hits = sorted({m.group(0).lower() for m in BOILERPLATE.finditer(" ".join(w["text"] for w in words))})
+    return {"name": "boilerplate", "passed": not hits,
+            "reason": "no intro/outro phrases" if not hits else f"channel intro/outro phrases: {', '.join(hits)}"}
 
 
 def _source_quality_gate(video: dict | None, c: dict) -> dict:

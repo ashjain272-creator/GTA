@@ -27,7 +27,7 @@ cinematic:
   label: Cinematic
   fit: {energy: [0.0, 0.6], humor: -0.5, dialogue: -0.2, impact: 0.4, calm: 0.8}
   zoom: {max_per_10s: 1, scale: [1.03, 1.10], ease_in_s: 2.0, hold_s: 1.5, ease_out_s: 2.0, anchor: center_push}
-  caption: {font: "DejaVu Sans", size: 60, case: sentence, animation: fade, emphasis: null, outline: 3, margin_v: 440}
+  caption: {font: "DejaVu Sans", size: 68, case: sentence, animation: fade, emphasis: null, outline: 4, margin_v: 440}
   sfx: {max_per_10s: 1, allowed: [impact], level_db: -12, never_over_speech: true}
   grade: {contrast: 1.06, saturation: 0.95}
   speed_ramp: {enabled: true, factor: 0.6, before_s: 0.4, after_s: 0.8}

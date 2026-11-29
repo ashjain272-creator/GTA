@@ -222,3 +222,20 @@ def test_ordinary_talk_is_not_counted_as_a_reaction():
     from clipops.candidates.generate import EXCLAIM
     assert not EXCLAIM.findall("let's go upstairs for a bit and let's see what's up here")
     assert EXCLAIM.findall("oh my god") and EXCLAIM.findall("let's go!") and EXCLAIM.findall("what the hell")
+
+
+@pytest.mark.smoke
+def test_prompt_echo_is_dropped_but_a_real_mention_is_kept():
+    from clipops.orchestrator.pipeline import _drop_prompt_echo
+    refined = [W("SuperTuxKart.", 0.0, 0.5), W("so", 1.0, 1.2), W("SuperTuxKart.", 5.0, 5.5)]
+    base = [W("so", 1.0, 1.2), W("supertuxkart", 5.0, 5.5)]
+    out = _drop_prompt_echo(refined, "SuperTuxKart.", base)
+    assert [w["start_us"] for w in out] == [1_000_000, 5_000_000]
+
+
+@pytest.mark.smoke
+def test_channel_intros_and_outros_are_not_moments():
+    from clipops.candidates.generate import _boilerplate_gate
+    assert not _boilerplate_gate([W(t, 0, 1) for t in "Hi folks, so for today's video".split()])["passed"]
+    assert not _boilerplate_gate([W(t, 0, 1) for t in "So thank you very much for watching.".split()])["passed"]
+    assert _boilerplate_gate([W(t, 0, 1) for t in "No way, he flipped the car!".split()])["passed"]

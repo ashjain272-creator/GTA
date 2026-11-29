@@ -29,12 +29,33 @@ from ..storage.artefacts import read_json, source_dir, write_json
 
 # Bump a stage's version whenever its implementation changes output, so cached
 # artefacts are invalidated (resumability must never serve stale results).
-STAGE_VERSIONS = {"probe": 1, "asr": 1, "audio": 1, "scenes": 1, "events": 1, "cands": 12}
+STAGE_VERSIONS = {"probe": 1, "asr": 1, "audio": 1, "scenes": 1, "events": 1, "cands": 13}
 
 
 _CODE_FILES = {"probe": "ingest/probe.py", "asr": "analysis/transcribe.py", "audio": "analysis/audio.py",
                "scenes": "analysis/scenes.py", "events": "analysis/audio_events.py", "cands": "candidates/generate.py"}
 _PKG = Path(__file__).resolve().parents[1]
+
+
+def _drop_prompt_echo(words: list[dict], prompt: str | None, base: list[dict] | None = None) -> list[dict]:
+    """Whisper can echo its vocabulary prompt instead of transcribing ("SuperTuxKart gameplay
+    commentary." as the whole window, E-058). Drop words that repeat the prompt in sequence."""
+    if not prompt:
+        return words
+    norm = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())  # noqa: E731
+    ptoks = [norm(t) for t in prompt.split() if norm(t)]
+    out, i = [], 0
+    while i < len(words):
+        n = len(ptoks)
+        if n and [norm(w["text"]) for w in words[i:i + n]] == ptoks:
+            t0 = words[i].get("start_us", 0)
+            said = any(norm(b["text"]) == ptoks[0] and abs(b["start_us"] - t0) < 1_000_000 for b in base or [])
+            if not said:                     # the base pass heard no such words here: an echo
+                i += n
+                continue
+        out.append(words[i])
+        i += 1
+    return out
 
 
 def _code_hash_file(rel: str) -> str:
@@ -315,7 +336,7 @@ class Pipeline:
         a, e = b["start_us"] - 1_000_000, b["end_us"] + 1_000_000
         cache = d / "refined" / f"{cand['candidate_id']}_{model}.json"
         game = ((self._src(cand["source_id"])[1].get("game_policies") or [{}])[0]).get("game")
-        prompt = f"{game} gameplay commentary." if game else None
+        prompt = f"{game}." if game else None
         key = _key("refine", model, transcript.get("_input_key"), a, e, _code_hash_file("analysis/transcribe.py"), prompt)
         hit = _cached(cache, key)
         with self.report.stage("refine_captions") as st:
@@ -325,7 +346,12 @@ class Pipeline:
             else:
                 from ..analysis.transcribe import cross_verify, transcribe_window
                 base = [w for s in transcript["segments"] for w in s["words"] if a <= w["start_us"] and w["end_us"] <= e]
-                words = cross_verify(base, transcribe_window(src, max(0, a), e, self.cfg, model, prompt=prompt))
+                refined = transcribe_window(src, max(0, a), e, self.cfg, model, prompt=prompt)
+                words = cross_verify(base, _drop_prompt_echo(refined, prompt, base))
+                if base and len(words) < 0.5 * len(base):      # the refine pass collapsed: keep the base words
+                    self.report.warn("refine_captions", "refine_collapsed",
+                                     f"refine produced {len(words)} words vs {len(base)} from the base pass; base kept")
+                    words = [dict(w, verified=False) for w in base]
                 _store(cache, key, {"words": words, "model": model})
             st["agreement"] = round(sum(w["verified"] for w in words) / max(len(words), 1), 3)
         outside = [w for s in transcript["segments"] for w in s["words"] if not (a <= w["start_us"] and w["end_us"] <= e)]
