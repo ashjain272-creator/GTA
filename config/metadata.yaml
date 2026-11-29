@@ -1,0 +1,38 @@
+# Post text: titles, captions, hashtags (src/clipops/packaging/metadata.py).
+# Platform rules cite docs/EVIDENCE.md E-056. Everything about what *performs* is
+# ASSUMPTION until the system's own analytics measure it (ADR-0020).
+
+hashtag_caps:
+  youtube: 3        # YouTube shows the first hashtags above the title; > 60 makes it ignore all (E-056, VERIFIED)
+  instagram: 5      # cap reported since Dec 2025 (E-056, SECONDARY); never exceed
+  tiktok: 5         # no official limit found; 3-5 is the common advice (E-056, SECONDARY)
+
+always:
+  youtube: ["#Shorts"]
+  instagram: []
+  tiktok: []
+
+# Game tags: only the game actually shown. Unrelated trending tags are misleading
+# metadata (YouTube spam and deceptive-practices policy) and are never added.
+games:
+  "Grand Theft Auto V": ["#GTA5", "#GTAV", "#GTA"]
+  "Grand Theft Auto VI": ["#GTA6", "#GTAVI", "#GTA"]
+  "GTA Online": ["#GTAOnline", "#GTA"]
+  "Red Dead Redemption 2": ["#RDR2", "#RedDeadRedemption2"]
+  "Cyberpunk 2077": ["#Cyberpunk2077", "#Cyberpunk"]
+  "Veloren": ["#Veloren", "#indiegames"]
+  "Xonotic": ["#Xonotic", "#FPS"]
+  "Luanti": ["#Luanti", "#Minetest"]
+
+generic: ["#gaming"]
+
+# Moment tags are added only when a measured signal supports them.
+moments:
+  - {tag: "#funny", signal: laughter, min: 0.3}
+  - {tag: "#clutch", signal: impact_score, min: 0.5, also_requires: reaction}
+  - {tag: "#gameplay", signal: impact_score, min: 0.0}
+
+# Words that promise more than a clip can prove: never generated (integrity, principle 8).
+banned_phrases: ["insane", "you won't believe", "gone wrong", "100%", "not clickbait", "world record", "must watch"]
+
+title_max_words: 10

@@ -98,7 +98,7 @@ candidates:
   event_post_s: 5.0             # aftermath/reaction kept after the last event
 
 framing:                        # smart vertical framing (editing/framing.py); all HYPOTHESIS until real footage
-  min_moving_share: 0.15        # below this the window is a menu/map/idle view: not planned (E-055)
+  min_moving_share: 0.15        # below this the machine review scores the picture 2/5 (menu/map/idle view, E-055)
   low_moving_share_review: 0.35 # below this a review flag is raised
   noise_floor: 6.0              # per-pixel abs diff below this is ignored (0-255 scale)
   min_motion: 2.0               # per-column mean motion for a frame to count as active

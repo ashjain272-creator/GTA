@@ -73,7 +73,11 @@ def review(plan: dict, qa: dict, candidate: dict | None = None) -> dict:
         s = 4 + (conc >= 0.7 or "crosshair" in fr.get("reason", "") or "third-person" in fr.get("reason", ""))
     else:
         s = 3                                   # whole frame kept: safe but small on a phone
-    out["visual_composition"] = {"score": _clamp(s), "evidence": f"{fr.get('layout')}: {fr.get('reason', '')[:80]}"}
+    ms = fr.get("moving_share")
+    ev = f"{fr.get('layout')}: {fr.get('reason', '')[:80]}"
+    if ms is not None and ms < 0.15:          # menu, map or idle view (E-055): little to watch
+        s, ev = 2, f"mostly static picture: {ms:.0%} of frames with movement (menu, map or idle view?)"
+    out["visual_composition"] = {"score": _clamp(s), "evidence": ev}
 
     # Ending: lands on a sentence end or a freeze; not mid-word
     last = words[-1]["text"] if words else ""

@@ -252,3 +252,19 @@ Role tags: [ARCH] systems architect, [MEDIA] media engineer, [SEC] security,
   produce are marked verified, with confidence floored at 0.9. Disagreements
   keep their own confidence and still raise the human-review flag when low.
 - **Cost:** about 6 s per 20 s clip on 4 vCPU (E-049).
+
+## ADR-0020 Post text: grounded, capped, and learned from real results  [GROWTH]
+- **Date:** 2026-11-29 · **Status:** Accepted
+- **Context:** the operator wants captions, words and hashtags that get the most views.
+  No source measures that for this channel; platform pages give only limits (E-056).
+- **Choice:** `packaging/metadata.py` writes titles, captions and hashtags from the clip
+  itself: the speaker's line, the game name, measured moment signals, and the licence
+  credit. Hashtag caps per platform (YouTube 3 shown + never near 60, Instagram 5,
+  TikTok 5). Unrelated trending tags and claims the clip cannot prove are never used.
+  Every short gets one of two title variants (quote-led or context-led), assigned 50/50
+  by short id and logged in `data/metadata_log.jsonl`.
+- **Learning:** once posts exist (L1+), analytics per variant decide which wording to keep,
+  with a minimum sample before any conclusion. Until then the effect on views is
+  unmeasured and stated as such (spec 18.2 S2, principle 8).
+- **Rejected:** copying "viral hashtag" lists (misleading metadata; YouTube spam policy),
+  clickbait phrasing (integrity; also removed by banned_phrases).

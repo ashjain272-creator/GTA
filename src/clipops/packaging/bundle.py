@@ -81,7 +81,9 @@ def make_bundle(cfg: dict, src_dir: Path, plan: dict, render_info: dict, qa: dic
     export_video(Path(render_info["path"]), video, profile)
     cover = d / "cover.jpg"
     cover_frame(video, cover, min(1.0, plan["duration_us"] / 2e6))
-    text = draft_text(plan, rights, profile)
+    from .metadata import build as build_text, log_choice
+    text = build_text(plan, rights, profile, platform, Path(cfg["_repo"]), short_id=render_info.get("short_id"))
+    log_choice(Path(cfg["_repo"]), render_info.get("short_id", ""), platform, text)
     flags = dict(profile["packaging"].get("required_flags") or {})
     if rights.get("monetisation_allowed") != "yes":
         flags["monetisation"] = f"do not monetise (rights record: {rights.get('monetisation_allowed')})"

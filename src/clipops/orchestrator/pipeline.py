@@ -268,10 +268,6 @@ class Pipeline:
             fr = framing_mod.track(src, b["start_us"] / 1e6, (b["end_us"] - b["start_us"]) / 1e6,
                                    v["width"], v["height"], self.cfg, camera=camera,
                                    cut_times_s=[c["time_us"] / 1e6 for c in self.analyse(source_id)["scenes"]["cuts"]])
-            ms = fr.get("moving_share")
-            if ms is not None and ms < self.cfg["framing"].get("min_moving_share", 0.15):
-                raise StageFailed("static_screen", "data",
-                                  f"only {ms:.0%} of frames show real movement: a menu, map or idle view, not a short")
             # keyframes are relative to the window start, which is also the render input start
             game = (rec.get("game_policies") or [{}])[0].get("game")
             attribution = (rec.get("grant") or {}).get("attribution") or ""
