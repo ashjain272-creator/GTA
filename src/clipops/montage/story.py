@@ -144,11 +144,11 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
         ass.write_text(_ass(texts))
         fonts = (repo or Path(__file__).resolve().parents[3]) / "assets" / "fonts"
         grade = ("eq=contrast=1.16:saturation=0.82:gamma=0.96,"
-                 "curves=all='0/0 0.12/0.06 0.5/0.47 1/1',vignette=PI/4.2,noise=alls=6:allf=t,"
+                 "curves=all='0/0 0.12/0.06 0.5/0.47 1/1',vignette=PI/4.2,noise=alls=4:allf=t,"
                  f"subtitles='{ass}':fontsdir='{fonts}',fade=t=out:st={dur - 0.5:.3f}:d=0.5")
         run(["ffmpeg", "-v", "error", "-y", "-i", str(body), "-ss", f"{t0:.3f}", "-t", f"{dur:.3f}", "-i", str(music),
              "-filter_complex", f"[0:v]{grade}[v];[1:a]afade=t=in:st=0:d=0.02,afade=t=out:st={dur - 0.9:.3f}:d=0.9[a]",
-             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-maxrate", "16M", "-bufsize", "32M", "-pix_fmt", "yuv420p",
              "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)],
             code="story_mux_failed")
     _fix_loudness(out)
