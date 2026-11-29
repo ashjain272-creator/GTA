@@ -75,3 +75,17 @@ def test_unknown_game_is_high_risk_and_unknown_monetisation(media):
     rec = rights.build_record(REPO, media, "A", game="Some Unlisted Game")
     assert rec["game_policies"][0]["policy_checked"] == "never"
     assert rec["monetisation_allowed"] == "unknown"
+
+
+def test_publish_gate_never_passes_class_e(media, tmp_path):
+    """AM-31: class E is evaluation only; the publish gate blocks it whatever else passes."""
+    from clipops import config
+    from clipops.publish.gate import evaluate
+    cfg = config.load(REPO)
+    rec = rights.build_record(REPO, media, "E", attestation="test only")
+    rights.save_record(rec, tmp_path)
+    plan = {"contribution": [{}, {}], "duration_us": 20_000_000}
+    qa = {"passed": True, "review_flags": [], "creative_review": "done", "render_sha256": None}
+    res = evaluate(cfg, tmp_path, plan, {"path": str(media)}, qa, "youtube", {"export": {"max_duration_s": 60}})
+    assert not res["ready"] and "rights" in res["blocking"]
+    assert "AM-31" in next(c["reason"] for c in res["checks"] if c["name"] == "rights")

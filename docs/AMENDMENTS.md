@@ -203,6 +203,27 @@ channel and playlist downloads.
   Rockstar monetisation restriction (AM-05) and the music screen apply to
   acquired footage.
 
+**AM-31 · PUBLISHING ROUTE AND DISK USE (2026-11-29).**
+The operator plans to connect Composio so the system uploads finished shorts
+to Instagram, YouTube and other platforms, only when the operator says so and
+only once editing is good enough, and wants nothing to pile up on the Mac.
+- **Class E is evaluation only.** The publish gate blocks class E on every
+  platform: no rights are held, so posting would republish someone else's
+  video. Publishing needs class A (own footage) or class B/C (permission or a
+  licence covering the platform).
+- **Disk:** `scripts/clip_url.py` deletes the downloaded source video and the
+  render working files once the shorts are in `out/` (`--keep-source` keeps
+  them). Small JSON records stay as the audit trail. After a confirmed
+  upload, the publish step will delete the local short.
+- **Autonomy:** unchanged rule (ADR-0005). The system proposes a level change
+  with evidence; the operator decides. Uploads start as private or draft (L1),
+  one approval per post.
+- **Composio:** a third-party service (free tier at the time of writing,
+  ASSUMPTION). Its tools are unverified until connected; the adapter is
+  written against the tools it actually exposes, read from PLATFORM_LIMITS
+  first. Instagram needs a publicly reachable video URL or resumable upload
+  (E-027); how Composio delivers the file is checked before use.
+
 ## 6. Document-level
 
 **AM-23 · CLARIFICATION · X1.** The spec (~394 KB as Markdown) cannot be held in

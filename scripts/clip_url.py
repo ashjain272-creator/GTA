@@ -22,6 +22,27 @@ from clipops.orchestrator.pipeline import Pipeline
 from clipops.runreport import RunReport, StageFailed
 
 
+def _free_space(cfg: dict, sid: str) -> int:
+    """Delete what is no longer needed once the shorts are in out/: the downloaded source video and the
+    render working files (stems, mezzanines, subtitle files). Only files the system itself downloaded
+    (under data/sources/url) are deleted, never a file the operator pointed at. Small JSON records
+    (rights, transcript, candidates, plans, QA) are kept: they are the audit trail."""
+    repo = Path(cfg["_repo"])
+    freed = 0
+    rec_path = repo / "data" / "work" / sid / "rights.json"
+    if rec_path.is_file():
+        src = Path(json.loads(rec_path.read_text()).get("origin_path") or "")
+        downloads = (repo / "data" / "sources" / "url").resolve()
+        if src.is_file() and downloads in src.resolve().parents:
+            freed += src.stat().st_size
+            src.unlink()
+    renders = repo / "data" / "renders" / sid
+    if renders.is_dir():
+        freed += sum(f.stat().st_size for f in renders.rglob("*") if f.is_file())
+        shutil.rmtree(renders)
+    return freed
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("source", help="YouTube/direct URL or local video file")
@@ -33,6 +54,8 @@ def main() -> int:
     ap.add_argument("--max", type=int, default=5, help="maximum number of shorts")
     ap.add_argument("--out", default="out")
     ap.add_argument("--include-weak", action="store_true", help="also keep shorts the machine review calls weak")
+    ap.add_argument("--keep-source", action="store_true",
+                    help="keep the downloaded video and render working files (default: delete them to save disk)")
     a = ap.parse_args()
     cfg = config.load()
     rep = RunReport(cfg, f"clip_url {a.source}")
@@ -72,7 +95,7 @@ def main() -> int:
                 print(f"{info['short_id']}: held back, machine review says weak ({'; '.join(mr.get('weaknesses', []))})")
                 continue
             dst = out / Path(info["path"]).name
-            shutil.copy2(info["path"], dst)
+            shutil.move(info["path"], dst)
             made.append({"file": str(dst), "from_s": c["boundaries"]["start_us"] / 1e6,
                          "to_s": c["boundaries"]["end_us"] / 1e6, "style": plan["style"]["name"],
                          "why_style": plan["style"]["selected_because"], "hook": plan["hook"]["text"],
@@ -81,6 +104,8 @@ def main() -> int:
                          "machine_review": {k: mr.get(k) for k in ("overall", "verdict", "weaknesses")}})
             print(f"made {dst}  [{plan['style']['name']}]")
         (out / "summary.json").write_text(json.dumps(made, indent=2))
+        if not a.keep_source:
+            print(f"{sid}: freed {_free_space(cfg, sid) / 1e9:.2f} GB (downloaded video and render working files)")
     rep.finish(Path(cfg["_repo"]) / "data" / "reports", "ok")
     print(f"\n{len(made)} short(s) in {Path(a.out).resolve()}")
     return 0

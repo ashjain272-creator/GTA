@@ -47,7 +47,7 @@ account creation; earnings or growth claims. Explain and offer the closest
 lawful alternative instead.
 
 ## Project-specific rules
-- Source rights classes A-F (spec 4.3). Class F never enters the pipeline; class E only with an operator attestation (AM-30).
+- Source rights classes A-F (spec 4.3). Class F never enters the pipeline; class E only with an operator attestation (AM-30), evaluation only, never published (AM-31).
 - Rockstar/GTA: non-commercial tolerance only. Monetisation is off unless a
   Take-Two licence record exists (AM-05, B-06). Detect in-game radio music
   (R26), standalone cutscenes and spoilers (R27), and third-party player voices (AM-18).

@@ -22,8 +22,12 @@ def evaluate(cfg: dict, src_dir: Path, plan: dict, render_info: dict, qa: dict, 
     try:
         rec = rights_mod.gate(Path(cfg["_repo"]), src_dir, cfg["rights"]["allowed_production_classes"])
         scope = ((rec.get("grant") or {}).get("scope") or {}).get("platforms")
-        ok = rec["class"] == "A" or not scope or platform in scope
-        add("rights", ok, f"class {rec['class']}" + ("" if ok else f"; grant scope {scope} excludes {platform}"))
+        if rec["class"] == "E":      # AM-31: no rights held, so evaluation only; never published
+            add("rights", False, "class E (no rights held): evaluation only, never published (AM-31). "
+                                 "Publishing needs your own footage (A) or the creator's permission (B).")
+        else:
+            ok = rec["class"] == "A" or not scope or platform in scope
+            add("rights", ok, f"class {rec['class']}" + ("" if ok else f"; grant scope {scope} excludes {platform}"))
     except rights_mod.RightsRefused as e:
         rec = None
         add("rights", False, str(e))
