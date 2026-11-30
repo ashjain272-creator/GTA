@@ -110,7 +110,6 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
            pre_drop_cues: int | None = None, repo: Path | None = None) -> dict:
     m = analyse(music)
     beats = np.array(m["beats_s"])
-    total_beats = sum(c["beats"] for c in cues)
     # the cue marked "drop": True starts on the music's drop; everything is laid out from there
     di = next((i for i, c in enumerate(cues) if c.get("drop")), 0)
     beats_before = sum(c["beats"] for c in cues[:di])
