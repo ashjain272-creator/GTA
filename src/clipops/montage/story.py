@@ -121,18 +121,24 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
         tags = "\\pos(540,%d)" % int(H * t.get("y", 0.5))
         tags += "\\fs%d" % t["size"] if t.get("size") else ""
         tags += "\\fn%s" % t["font"] if t.get("font") else ""
+        tags += "\\fsp%d" % t["spacing"] if t.get("spacing") is not None else ""
+        tags += "\\bord%g" % t["border"] if t.get("border") is not None else ""
         if t.get("pop"):        # pop on the beat: 125 % -> 100 % in 120 ms
             tags += "\\fscx125\\fscy125\\t(0,120,\\fscx100\\fscy100)"
         elif not t.get("still"):
             tags += "\\fad(120,120)"
         body = "{" + tags + "}" + marked
-        ev.append(f"Dialogue: 0,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{body}")
+        if t.get("glow"):      # soft glow: a blurred, half-transparent copy underneath the sharp text
+            halo = "{" + tags + "\\blur%g\\bord8\\3c&HFFFFFF&\\3a&HA0&\\1a&H60&\\shad0}" % t["glow"] + marked
+            ev.append(f"Dialogue: 0,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{halo}")
+        ev.append(f"Dialogue: 1,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{body}")
     return head + "\n".join(ev) + "\n"
 
 
 def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None = None,
            pre_drop_cues: int | None = None, repo: Path | None = None, transitions: list | None = None,
-           grade: str | None = None) -> dict:
+           grade: str | None = None, loudness: float = -14.0, overlay_texts: list | None = None,
+           sfx: bool = True) -> dict:
     m = analyse(music)
     beats = np.array(m["beats_s"])
     # the cue marked "drop": True starts on the music's drop; everything is laid out from there
@@ -169,6 +175,7 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
     last_flash = [-9.0]
     cycle = transitions or ["zoom", "whip", "glitch", "zoom", "whip"]
     texts = []
+    sfx_events: list[tuple[float, str, float]] = []      # (time s, asset, gain dB)
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         segs, bi = [], b0
@@ -206,7 +213,10 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
             flash = c.get("flash", strong and k >= di) and (a - last_flash[0]) > 1.2
             if flash:
                 last_flash[0] = a
+            if t_in in ("zoom", "whip"):
+                sfx_events.append((max(0.0, a - 0.12), "whoosh", -15.0))
             if c.get("mode") == "strike":
+                sfx_events.append((a + (b - a) / c["beats"], "impact", -11.0))
                 # run-up in real time for one beat, the contact exactly on the next beat (a measured hit),
                 # then a velocity ramp: 0.6x easing into 0.3x
                 beat = (b - a) / c["beats"]
@@ -232,17 +242,29 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
         body = Path(td) / "body.mp4"
         run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(body)])
         dur = beats[bi] - t0
+        for t in overlay_texts or []:
+            texts.append(dict(t, start=t.get("start", 0.0), end=t.get("end") or dur))
         ass = Path(td) / "t.ass"
         ass.write_text(_ass(texts))
         fonts = (repo or Path(__file__).resolve().parents[3]) / "assets" / "fonts"
         look = grade or ("eq=contrast=1.16:saturation=0.82:gamma=0.96,"
                          "curves=all='0/0 0.12/0.06 0.5/0.47 1/1',vignette=PI/4.2,noise=alls=4:allf=t")
         grade = f"{look},subtitles='{ass}':fontsdir='{fonts}',fade=t=out:st={dur - 0.5:.3f}:d=0.5"
-        run(["ffmpeg", "-v", "error", "-y", "-i", str(body), "-ss", f"{t0:.3f}", "-t", f"{dur:.3f}", "-i", str(music),
-             "-filter_complex", f"[0:v]{grade}[v];[1:a]afade=t=in:st=0:d=0.02,afade=t=out:st={dur - 0.9:.3f}:d=0.9[a]",
+        sfx_dir = (repo or Path(__file__).resolve().parents[3]) / "assets" / "sfx"
+        ev = [e for e in sfx_events if e[0] < dur - 0.3] if sfx else []
+        inputs, mix = [], ""
+        for i, (t_, name, g) in enumerate(ev):
+            inputs += ["-i", str(sfx_dir / f"{name}.wav")]
+            d_ms = int(t_ * 1000)
+            mix += f"[{i + 2}:a]aresample=48000,volume={g}dB,adelay={d_ms}|{d_ms}[s{i}];"
+        amix = (f"[1:a]aresample=48000,afade=t=in:st=0:d=0.02,afade=t=out:st={dur - 0.9:.3f}:d=0.9[m];{mix}"
+                f"[m]{''.join(f'[s{i}]' for i in range(len(ev)))}amix=inputs={len(ev) + 1}:normalize=0:duration=first[a]"
+                if ev else f"[1:a]afade=t=in:st=0:d=0.02,afade=t=out:st={dur - 0.9:.3f}:d=0.9[a]")
+        run(["ffmpeg", "-v", "error", "-y", "-i", str(body), "-ss", f"{t0:.3f}", "-t", f"{dur:.3f}", "-i", str(music)]
+            + inputs + ["-filter_complex", f"[0:v]{grade}[v];{amix}",
              "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-maxrate", "16M", "-bufsize", "32M", "-pix_fmt", "yuv420p",
              "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)],
             code="story_mux_failed")
-    _fix_loudness(out)
+    _fix_loudness(out, target=loudness, ceiling=-1.0 if loudness > -12 else -1.5)
     return {"path": str(out), "duration_s": round(float(dur), 2), "tempo": m["tempo_bpm"], "cues": len(cues),
             "drop_at_s": round(float(beats[drop_b] - t0), 2), "hit_threshold": round(hit_thr, 3)}
