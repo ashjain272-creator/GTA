@@ -123,7 +123,7 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
         tags += "\\fn%s" % t["font"] if t.get("font") else ""
         if t.get("pop"):        # pop on the beat: 125 % -> 100 % in 120 ms
             tags += "\\fscx125\\fscy125\\t(0,120,\\fscx100\\fscy100)"
-        else:
+        elif not t.get("still"):
             tags += "\\fad(120,120)"
         body = "{" + tags + "}" + marked
         ev.append(f"Dialogue: 0,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{body}")
@@ -186,9 +186,15 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
                     at = t.get("at", 0)
                     for i, w in enumerate(ws):
                         s_ = beats[bi + at + i * every] - t0 - 0.03
-                        e_ = end if (t["mode"] == "build" or i == len(ws) - 1) else beats[bi + at + (i + 1) * every] - t0 - 0.03
+                        # each step replaces the previous one (a growing line must not overprint itself)
+                        e_ = end if i == len(ws) - 1 else beats[bi + at + (i + 1) * every] - t0 - 0.03
                         shown = " ".join(ws[: i + 1]) if t["mode"] == "build" else w
-                        texts.append(dict(t, text=shown, start=s_, end=e_, pop=True, fade_in=0))
+                        # only the newest word pops; the words already shown stay still
+                        if t["mode"] == "build" and i > 0:
+                            shown = " ".join(ws[:i]) + " {\\fscx125\\fscy125\\t(0,120,\\fscx100\\fscy100)}" + w
+                            texts.append(dict(t, text=shown, start=s_, end=e_, pop=False, still=True))
+                        else:
+                            texts.append(dict(t, text=shown, start=s_, end=e_, pop=True))
                 else:
                     texts.append(dict(t, start=beats[bi + t.get("at", 0)] - t0 - (0.03 if t.get("pop") else 0), end=end))
             t_in = c.get("trans", cycle[(k - di) % len(cycle)] if k > di else None)
