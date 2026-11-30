@@ -64,7 +64,8 @@ def _motion(src: Path, start: float, dur: float) -> float:
 
 
 def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: int | None, smooth: bool,
-             punch: bool = False, flash: bool = False) -> None:
+             punch: bool = False, flash: bool = False, trans_in: str | None = None,
+             trans_out: str | None = None) -> None:
     info = probe(Path(c["src"]))
     src_need = n / FPS * speed + 0.3
     chain = f"[0:v]{_geom(c, info)},setsar=1,setpts=(PTS-STARTPTS)/{speed}"
@@ -73,8 +74,24 @@ def _segment(c: dict, start: float, n: int, speed: float, out: Path, shake_at: i
         mode = "mci:mc_mode=aobmc:vsbmc=1" if _motion(Path(c["src"]), start, src_need) < 15 else "blend"
         chain += f",minterpolate=fps={FPS * 2}:mi_mode={mode}"
     chain += f",fps={FPS}"
-    if punch:      # zoom punch on the cut: 1.14x easing back to 1.0 in ~0.25 s
-        chain += (f",zoompan=z='1+0.14*exp(-0.4*on)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}")
+    # zoom: a punch on the cut (1.14x easing back), a zoom-blur transition in (1.4x -> 1.0 over ~5 frames)
+    # and/or out (1.0 -> 1.35x over the last 4 frames); all in one zoompan
+    zin = 0.40 if trans_in == "zoom" else (0.14 if punch else 0.0)
+    kin = 0.9 if trans_in == "zoom" else 0.4
+    zout = 0.35 if trans_out == "zoom" else 0.0
+    if zin or zout:
+        z = f"1+{zin}*exp(-{kin}*on)+{zout}*pow(max(0\\,(on-{n - 5})/4)\\,2)"
+        chain += f",zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}"
+    if trans_in == "zoom":
+        chain += ",gblur=sigma=16:enable='lt(n\\,3)'"
+    if trans_out == "zoom":
+        chain += f",gblur=sigma=16:enable='gte(n\\,{n - 3})'"
+    if trans_in == "whip":      # directional motion blur: a whip-pan into the shot
+        chain += ",avgblur=sizeX=60:sizeY=1:enable='lt(n\\,3)'"
+    if trans_out == "whip":
+        chain += f",avgblur=sizeX=60:sizeY=1:enable='gte(n\\,{n - 3})'"
+    if trans_in == "glitch":    # RGB split for 3 frames on a hit
+        chain += ",rgbashift=rh=-18:bh=18:rv=5:bv=-5:enable='lt(n\\,3)'"
     if flash:      # exposure pop on a strong hit (<= 1 per second overall; WCAG 2.3.1 allows 3)
         chain += ",eq=brightness='0.32*exp(-28*t)':eval=frame"
     if shake_at is not None:
@@ -100,14 +117,22 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
     for t in texts:
         import re as _re
         marked = _re.sub(r"\*([^*]+)\*", lambda mm: "{\\c&H2A2AE8&}" + mm.group(1) + "{\\c&HFFFFFF&}", t["text"])
-        size = "\\fs%d" % t["size"] if t.get("size") else ""
-        body = "{\\fad(120,120)\\pos(540,%d)%s}" % (int(H * t.get("y", 0.5)), size) + marked
+        marked = _re.sub(r"_([^_]+)_", lambda mm: "{\\c&H00D7FF&}" + mm.group(1) + "{\\c&HFFFFFF&}", marked)
+        tags = "\\pos(540,%d)" % int(H * t.get("y", 0.5))
+        tags += "\\fs%d" % t["size"] if t.get("size") else ""
+        tags += "\\fn%s" % t["font"] if t.get("font") else ""
+        if t.get("pop"):        # pop on the beat: 125 % -> 100 % in 120 ms
+            tags += "\\fscx125\\fscy125\\t(0,120,\\fscx100\\fscy100)"
+        else:
+            tags += "\\fad(120,120)"
+        body = "{" + tags + "}" + marked
         ev.append(f"Dialogue: 0,{ts(t['start'])},{ts(t['end'])},T,,0,0,0,,{body}")
     return head + "\n".join(ev) + "\n"
 
 
 def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None = None,
-           pre_drop_cues: int | None = None, repo: Path | None = None) -> dict:
+           pre_drop_cues: int | None = None, repo: Path | None = None, transitions: list | None = None,
+           grade: str | None = None) -> dict:
     m = analyse(music)
     beats = np.array(m["beats_s"])
     # the cue marked "drop": True starts on the music's drop; everything is laid out from there
@@ -142,6 +167,7 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
     window = strength[b0:b0 + total_beats]
     hit_thr = float(np.percentile(window, 80)) if len(window) else 1.0
     last_flash = [-9.0]
+    cycle = transitions or ["zoom", "whip", "glitch", "zoom", "whip"]
     texts = []
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
@@ -151,7 +177,24 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
             f0, f1 = round(a * FPS), round(b * FPS)
             n = f1 - f0
             for t in (texts_by_cue or {}).get(str(k), []):
-                texts.append(dict(t, start=a, end=beats[bi + t.get("beats", c["beats"])] - t0))
+                end = beats[bi + t.get("beats", c["beats"])] - t0
+                if t.get("mode") in ("word", "build"):
+                    # kinetic text: one word per beat (or every `every` beats), popping in on the beat;
+                    # "build" keeps earlier words on screen, "word" replaces them
+                    ws = t["text"].split()
+                    every = t.get("every", 1)
+                    at = t.get("at", 0)
+                    for i, w in enumerate(ws):
+                        s_ = beats[bi + at + i * every] - t0 - 0.03
+                        e_ = end if (t["mode"] == "build" or i == len(ws) - 1) else beats[bi + at + (i + 1) * every] - t0 - 0.03
+                        shown = " ".join(ws[: i + 1]) if t["mode"] == "build" else w
+                        texts.append(dict(t, text=shown, start=s_, end=e_, pop=True, fade_in=0))
+                else:
+                    texts.append(dict(t, start=beats[bi + t.get("at", 0)] - t0 - (0.03 if t.get("pop") else 0), end=end))
+            t_in = c.get("trans", cycle[(k - di) % len(cycle)] if k > di else None)
+            nxt = cues[k + 1] if k + 1 < len(cues) else None
+            t_next = (nxt.get("trans", cycle[(k + 1 - di) % len(cycle)]) if nxt is not None and k + 1 > di else None)
+            t_out = t_next if t_next in ("zoom", "whip") else None
             hit = strength[bi + 1] if c.get("mode") == "strike" and bi + 1 < len(strength) else strength[bi]
             strong = hit >= hit_thr
             flash = c.get("flash", strong and k >= di) and (a - last_flash[0]) > 1.2
@@ -166,14 +209,16 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
                 rest = n - n1
                 n2 = max(1, round(rest * 0.3))
                 p1, p2, p3 = (Path(td) / f"s{k:03d}{x}.mp4" for x in "abc")
-                _segment(c, c["t_impact"] - pre, n1, 1.0, p1, None, False, punch=k >= di)
+                _segment(c, c["t_impact"] - pre, n1, 1.0, p1, None, False, punch=k >= di, trans_in=t_in)
                 _segment(c, c["t_impact"], n2, 0.6, p2, 0 if c.get("shake", True) else None, True, flash=flash)
-                _segment(c, c["t_impact"] + n2 / FPS * 0.6, rest - n2, c.get("slow", 0.3), p3, None, True)
+                _segment(c, c["t_impact"] + n2 / FPS * 0.6, rest - n2, c.get("slow", 0.3), p3, None, True,
+                         trans_out=t_out)
                 segs += [p1, p2, p3]
             else:
                 p = Path(td) / f"s{k:03d}.mp4"
                 _segment(c, c["t_in"], n, c.get("speed", 1.0), p, 0 if c.get("shake") else None, True,
-                         punch=c.get("punch", k >= di and c["beats"] <= 2), flash=flash and c.get("flash", False))
+                         punch=c.get("punch", k >= di and c["beats"] <= 2), flash=flash and c.get("flash", False),
+                         trans_in=t_in, trans_out=t_out)
                 segs.append(p)
             bi += c["beats"]
         lst = Path(td) / "l.txt"
@@ -184,9 +229,9 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
         ass = Path(td) / "t.ass"
         ass.write_text(_ass(texts))
         fonts = (repo or Path(__file__).resolve().parents[3]) / "assets" / "fonts"
-        grade = ("eq=contrast=1.16:saturation=0.82:gamma=0.96,"
-                 "curves=all='0/0 0.12/0.06 0.5/0.47 1/1',vignette=PI/4.2,noise=alls=4:allf=t,"
-                 f"subtitles='{ass}':fontsdir='{fonts}',fade=t=out:st={dur - 0.5:.3f}:d=0.5")
+        look = grade or ("eq=contrast=1.16:saturation=0.82:gamma=0.96,"
+                         "curves=all='0/0 0.12/0.06 0.5/0.47 1/1',vignette=PI/4.2,noise=alls=4:allf=t")
+        grade = f"{look},subtitles='{ass}':fontsdir='{fonts}',fade=t=out:st={dur - 0.5:.3f}:d=0.5"
         run(["ffmpeg", "-v", "error", "-y", "-i", str(body), "-ss", f"{t0:.3f}", "-t", f"{dur:.3f}", "-i", str(music),
              "-filter_complex", f"[0:v]{grade}[v];[1:a]afade=t=in:st=0:d=0.02,afade=t=out:st={dur - 0.9:.3f}:d=0.9[a]",
              "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-maxrate", "16M", "-bufsize", "32M", "-pix_fmt", "yuv420p",

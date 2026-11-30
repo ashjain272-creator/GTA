@@ -1,0 +1,5 @@
+Anton-Regular.ttf, BebasNeue-Regular.ttf, Poppins-ExtraBold.ttf, Poppins-Black.ttf
+Source: Google Fonts (fonts.googleapis.com / fonts.gstatic.com), fetched 2026-11-30.
+Licence: SIL Open Font License 1.1 (all three families are published under OFL on Google Fonts:
+https://fonts.google.com/specimen/Anton, /specimen/Bebas+Neue, /specimen/Poppins; full text https://openfontlicense.org).
+Copyright notices are embedded in each font file's name table.

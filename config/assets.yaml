@@ -43,3 +43,19 @@ fonts:
     path: assets/fonts/LiberationSans-Bold.ttf
     sha256: 3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582
     licence: SIL Open Font License 1.1, assets/fonts/Liberation-LICENSE.txt
+  Anton:
+    path: assets/fonts/Anton-Regular.ttf
+    sha256: fd9301f2837c99df2be07cc7f0be66e9470f5354d8fcf1606027c67fcd637a53
+    licence: SIL Open Font License 1.1 (Google Fonts), assets/fonts/GOOGLE-FONTS-OFL-NOTE.txt
+  Bebas Neue:
+    path: assets/fonts/BebasNeue-Regular.ttf
+    sha256: 939fea723dad24504f40faadc34eeffadfbbee558754f70c3c736e13786b0ab6
+    licence: SIL Open Font License 1.1 (Google Fonts), assets/fonts/GOOGLE-FONTS-OFL-NOTE.txt
+  Poppins ExtraBold:
+    path: assets/fonts/Poppins-ExtraBold.ttf
+    sha256: 5e8a5c3c2a56c3bc1b135645ca9637b9b64dc3fed5fbf85cb5ed144e06bb6d48
+    licence: SIL Open Font License 1.1 (Google Fonts), assets/fonts/GOOGLE-FONTS-OFL-NOTE.txt
+  Poppins Black:
+    path: assets/fonts/Poppins-Black.ttf
+    sha256: 3a05787fc423c4d73c2846beebb56378092f17ac6698ed54765b6ca11fabccc0
+    licence: SIL Open Font License 1.1 (Google Fonts), assets/fonts/GOOGLE-FONTS-OFL-NOTE.txt
