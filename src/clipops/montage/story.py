@@ -35,8 +35,11 @@ def _geom(c: dict, info: dict) -> str:
     ch = int(sh * (1 - tb - th)) // 2 * 2
     y0 = int(sh * th)
     if c.get("layout", "full") == "band":
-        bh = int(W * ch / sw) // 2 * 2
-        return (f"crop={sw}:{ch}:0:{y0},split[f][b];"
+        # keep the middle of the frame (default 78 % of the width) so players are larger in the band
+        kw = int(sw * c.get("band_keep", 0.78)) // 2 * 2
+        bx = int(min(max(c.get("cx", 0.5) * sw - kw / 2, 0), sw - kw))
+        bh = int(W * ch / kw) // 2 * 2
+        return (f"crop={kw}:{ch}:{bx}:{y0},split[f][b];"
                 f"[b]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,"
                 f"eq=brightness=-0.22:saturation=0.6[bg];[f]scale={W}:{bh}[fg];[bg][fg]overlay=0:(H-h)/2")
     cw = int(ch * W / H) // 2 * 2
@@ -87,7 +90,7 @@ def _ass(texts: list[dict], font: str = "DejaVu Sans") -> str:
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, "
             "Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
             "MarginL, MarginR, MarginV, Encoding\n"
-            f"Style: T,{font},68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,3,0,1,3,2,5,80,80,0,1\n\n"
+            f"Style: T,{font},80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,3,0,1,3,2,5,80,80,0,1\n\n"
             "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 
     def ts(x: float) -> str:
@@ -116,6 +119,22 @@ def render(cues: list[dict], music: Path, out: Path, texts_by_cue: dict | None =
     # has a gap, then the hit), chosen by measured hit strength
     opts = [d for d in (m["drop_beat"] - 4, m["drop_beat"], m["drop_beat"] + 4) if 0 <= d < len(beats)]
     drop_b = max(opts, key=lambda d: st_all[d])
+    # cuts on the hits you can hear: in the drop, "auto" cues end on the next strong hit (or downbeat),
+    # so shot lengths follow the track's accent pattern instead of an even grid
+    win = np.array(st_all[drop_b:drop_b + 96]) if len(st_all) > drop_b else np.zeros(1)
+    grid_thr = float(np.percentile(win, 60)) if len(win) else 1.0
+    phase = m["downbeat_phase"]
+
+    def is_cut(x: int) -> bool:
+        return x < len(st_all) and (st_all[x] >= grid_thr or (x - phase) % 4 == 0)
+    pos = drop_b
+    for c in cues[di:]:
+        if c.get("auto"):
+            mn = 2 if c.get("mode") == "strike" else c.get("min_beats", 1)
+            mx = c.get("max_beats", 4 if c.get("mode") == "strike" else 3)
+            c["beats"] = next((x for x in range(pos + mn, pos + mx + 1) if is_cut(x)), pos + mn) - pos
+        pos += c["beats"]
+    total_beats = sum(c["beats"] for c in cues)
     b0 = drop_b - beats_before
     if b0 < 0 or b0 + total_beats >= len(beats):
         raise ValueError("cue list does not fit the track around its drop")
